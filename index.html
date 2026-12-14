@@ -1,0 +1,237 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CALPHAD 相圖計算 CALPHAD Phase Diagram</title>
+<style>
+:root{--bg:#0d1117;--panel:#161c26;--panel2:#1c2534;--ink:#e8edf5;--mut:#94a3b8;--acc:#a78bfa;--line:#2a3648;--a:#38bdf8;--b:#fb7185;--l:#f59e0b}
+*{box-sizing:border-box}body{margin:0;font-family:system-ui,-apple-system,"Noto Sans TC","PingFang TC",sans-serif;background:radial-gradient(1000px 500px at 85% -10%,#2a2148,var(--bg));color:var(--ink)}
+header{padding:22px 18px 8px;max-width:1180px;margin:auto}h1{margin:0;font-size:clamp(24px,4.5vw,40px)}h1 .en{color:var(--acc);font-size:.55em;display:block;letter-spacing:.06em;margin-top:4px}
+.sub{color:var(--mut);line-height:1.65;max-width:900px}.badge{display:inline-block;background:#2a2148;color:#c4b5fd;border:1px solid #5b4a9e;border-radius:99px;padding:2px 10px;font-size:12px;margin-right:6px}
+main{max-width:1180px;margin:auto;padding:12px 18px 30px;display:grid;grid-template-columns:minmax(0,1.5fr) minmax(290px,1fr);gap:16px}
+@media(max-width:860px){main{grid-template-columns:1fr}}
+.card{background:linear-gradient(180deg,var(--panel2),var(--panel));border:1px solid var(--line);border-radius:16px;padding:16px;box-shadow:0 10px 30px rgba(0,0,0,.35)}
+canvas{width:100%;height:auto;display:block;border-radius:12px;background:#0a0e16;border:1px solid var(--line)}
+h2{font-size:16px;margin:6px 0 10px}.btnrow{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0}
+button{background:#24314a;color:var(--ink);border:1px solid var(--line);border-radius:10px;padding:8px 13px;cursor:pointer;font-size:13.5px}button:hover{border-color:var(--acc)}
+label{display:block;font-size:13px;color:var(--mut);margin:13px 0 4px}label b{color:var(--ink);float:right;font-variant-numeric:tabular-nums}
+input[type=range]{width:100%;accent-color:var(--acc)}
+.stats{display:grid;grid-template-columns:1fr 1fr;gap:9px;margin-top:12px}.stat{background:#0f1622;border:1px solid var(--line);border-radius:11px;padding:10px}.stat .k{font-size:12px;color:var(--mut)}.stat .v{font-size:18px;font-weight:750;font-variant-numeric:tabular-nums}
+.phasebar{display:flex;height:26px;border-radius:8px;overflow:hidden;border:1px solid var(--line);margin:10px 0 4px;font-size:12px;font-weight:700}
+.phasebar div{display:flex;align-items:center;justify-content:center;color:#0b0f16;min-width:0;overflow:hidden;white-space:nowrap;transition:width .15s}
+.eq{font-family:ui-monospace,Menlo,monospace;background:#0a0f18;border:1px solid var(--line);border-radius:10px;padding:11px;font-size:12.5px;line-height:1.8;overflow-x:auto;white-space:pre}
+.note{color:var(--mut);font-size:13px;line-height:1.7}
+footer{max-width:1180px;margin:auto;padding:0 18px 34px;color:var(--mut);font-size:12.5px;line-height:1.7}
+</style>
+</head>
+<body>
+<header>
+<h1>CALPHAD 相圖計算<span class="en">CALPHAD PHASE DIAGRAM · GIBBS ENERGY &amp; COMMON TANGENT</span></h1>
+<p class="sub"><span class="badge">示意熱力學模型／教學模型</span>假想二元系 A–B：α（富 A 固溶體）、β（富 B 固溶體）與液相 L 各有一條 Gibbs 自由能曲線 G(x,T)（Redlich–Kister 過剩項＋理想混合熵）。平衡態由全域自由能最小化——即公切線（common tangent）／下凸包絡——決定；兩相區以槓桿定律（lever rule）求相分率，下方同步繪出 T–x 相圖。</p>
+</header>
+<main>
+<section class="card">
+<h2>Gibbs 自由能曲線 G(x) 與公切線</h2>
+<canvas id="cvG" width="720" height="430" aria-label="自由能曲線畫布"></canvas>
+<h2 style="margin-top:16px">T–x 二元相圖（由同一模型逐點計算）</h2>
+<canvas id="cvT" width="720" height="430" aria-label="T-x 相圖畫布"></canvas>
+<p class="note">相圖顏色：<span style="color:var(--a)">■ α</span>、<span style="color:var(--b)">■ β</span>、<span style="color:var(--l)">■ L</span>、兩相區為對應混色。白點為目前 (T, x₀)。拖動溫度／成分滑桿，看公切線切點（平衡相成分）如何沿固溶度線移動；液相交互作用參數改為正值可出現液相分離傾向、固溶體參數增大則固溶度縮小。</p>
+</section>
+<aside class="card">
+<h2>狀態與模型參數</h2>
+<label>溫度 T（K）<b id="tempV"></b></label><input id="temp" type="range" min="300" max="1500" step="5" value="750">
+<label>總成分 x₀（B 的莫耳分率）<b id="x0V"></b></label><input id="x0" type="range" min="0.01" max="0.99" step="0.01" value="0.45">
+<label>液相交互作用 L₀ᴸ（J/mol）<b id="lLiqV"></b></label><input id="lLiq" type="range" min="-12000" max="12000" step="500" value="0">
+<label>固溶體交互作用 L₀ˢ（J/mol）<b id="lSolV"></b></label><input id="lSol" type="range" min="0" max="16000" step="500" value="5000">
+<div class="btnrow">
+<button data-t="400" data-x="0.45" class="jump">低溫 α+β</button>
+<button data-t="790" data-x="0.45" class="jump">共晶附近</button>
+<button data-t="1400" data-x="0.45" class="jump">高溫全液相</button>
+<button data-t="900" data-x="0.12" class="jump">α+L 兩相</button>
+</div>
+<div class="phasebar" id="phasebar"></div>
+<div class="stats">
+<div class="stat"><div class="k">平衡相組合</div><div class="v" id="sPhases">–</div></div>
+<div class="stat"><div class="k">平衡自由能 G（J/mol）</div><div class="v" id="sG">–</div></div>
+<div class="stat"><div class="k">相 1 成分 x′／分率</div><div class="v" id="sP1">–</div></div>
+<div class="stat"><div class="k">相 2 成分 x″／分率</div><div class="v" id="sP2">–</div></div>
+<div class="stat"><div class="k">化學勢 μ_A（J/mol）</div><div class="v" id="sMuA">–</div></div>
+<div class="stat"><div class="k">化學勢 μ_B（J/mol）</div><div class="v" id="sMuB">–</div></div>
+</div>
+<h2 style="margin-top:18px">CALPHAD 模型</h2>
+<div class="eq">G^φ(x,T) = (1−x)·°G_A^φ + x·°G_B^φ
+  + RT[x ln x + (1−x) ln(1−x)]
+  + x(1−x)[L₀ + L₁(1−2x)]   ← Redlich–Kister
+μ_A = G − x·dG/dx， μ_B = G + (1−x)·dG/dx
+兩相平衡：μ_A^α = μ_A^β， μ_B^α = μ_B^β（公切線）
+槓桿定律：f_β = (x₀−x_α)/(x_β−x_α)
+端元（示意）：T_m,A=1000K，T_m,B=1200K
+  °G^L−°G^S = ΔS_fus·(T_m−T)，ΔS_fus=10 J/mol·K
+  異相端元罰則 5000 J/mol（限制固溶度）</div>
+<p class="note">數值法：對三相 G(x) 以 Δx=0.002 取樣，求下凸包絡（convex hull）即全域最小化；包絡線段兩端為平衡相成分，斜率／截距給出化學勢。真實 CALPHAD 以評估過的參數資料庫＋平衡求解器（Thermo-Calc、Pandat、pycalphad）做同樣的最小化。</p>
+</aside>
+</main>
+<footer>免責聲明：本頁為非營利教育用途之示意熱力學模型，A–B 為假想系統、參數未對任何真實合金評估，不可作為合金設計或製程決策依據。未含壓力、磁性、短程有序與亞晶格模型。</footer>
+<script>
+"use strict";
+/* ---------- pure core logic (testable) ---------- */
+var R=8.314462618;
+var PHASES=["alpha","beta","liquid"];
+var PHASE_LABEL={alpha:"α",beta:"β",liquid:"L"};
+var DEFAULT_PARAMS={lLiq:0,lSol:5000,l1:0,tmA:1000,tmB:1200,dsFus:10,penalty:5000};
+function endmembers(phase,T,p){
+  if(phase==="alpha")return{gA:0,gB:p.penalty};
+  if(phase==="beta")return{gA:p.penalty,gB:0};
+  return{gA:p.dsFus*(p.tmA-T),gB:p.dsFus*(p.tmB-T)};} // liquid
+function interaction(phase,p){return phase==="liquid"?p.lLiq:p.lSol;}
+function idealMixing(x,T){ // RT[x ln x + (1-x) ln(1-x)], safe at endpoints
+  var t=0;if(x>0)t+=x*Math.log(x);if(x<1)t+=(1-x)*Math.log(1-x);return R*T*t;}
+function gibbs(phase,x,T,p){
+  p=p||DEFAULT_PARAMS;x=Math.max(0,Math.min(1,x));
+  var e=endmembers(phase,T,p),L0=interaction(phase,p),L1=p.l1||0;
+  return(1-x)*e.gA+x*e.gB+idealMixing(x,T)+x*(1-x)*(L0+L1*(1-2*x));}
+function gibbsDeriv(phase,x,T,p){ // dG/dx analytic
+  p=p||DEFAULT_PARAMS;var e=endmembers(phase,T,p),L0=interaction(phase,p),L1=p.l1||0;
+  var xc=Math.max(1e-9,Math.min(1-1e-9,x));
+  // d/dx x(1-x)[L0+L1(1-2x)] = (1-2x)L0 + L1(1-6x+6x^2)
+  return(e.gB-e.gA)+R*T*Math.log(xc/(1-xc))+(1-2*x)*L0+L1*(1-6*x+6*x*x);}
+function chemicalPotentials(phase,x,T,p){
+  var g=gibbs(phase,x,T,p),d=gibbsDeriv(phase,x,T,p);
+  return{muA:g-x*d,muB:g+(1-x)*d};}
+function leverRule(x0,x1,x2){ // fraction of phase 2
+  if(Math.abs(x2-x1)<1e-12)return 0;return(x0-x1)/(x2-x1);}
+// Lower convex hull of points sorted by x (Andrew monotone chain, lower part).
+// Points: {x,g,phase}. For equal x keep only lowest g.
+function lowerHull(points){
+  var byX={},i;for(i=0;i<points.length;i++){var pt=points[i],k=pt.x.toFixed(6);
+    if(!byX[k]||pt.g<byX[k].g)byX[k]=pt;}
+  var pts=Object.keys(byX).map(function(k){return byX[k];}).sort(function(a,b){return a.x-b.x;});
+  var hull=[];
+  for(i=0;i<pts.length;i++){var p=pts[i];
+    while(hull.length>=2){var a=hull[hull.length-2],b=hull[hull.length-1];
+      var cross=(b.x-a.x)*(p.g-a.g)-(b.g-a.g)*(p.x-a.x);
+      if(cross<=1e-9)hull.pop();else break;} // keep only clockwise (convex-down) turns
+    hull.push(p);}
+  return hull;}
+function hullAtT(T,p,step){
+  step=step||0.002;var pts=[],i,ph;
+  for(ph=0;ph<PHASES.length;ph++)for(i=0;i<=Math.round(1/step);i++){
+    var x=i*step;pts.push({x:x,g:gibbs(PHASES[ph],x,T,p),phase:PHASES[ph]});}
+  return lowerHull(pts);}
+function equilibrium(T,x0,p){
+  p=p||DEFAULT_PARAMS;var hull=hullAtT(T,p),i;
+  for(i=0;i<hull.length-1;i++){var a=hull[i],b=hull[i+1];
+    if(x0>=a.x-1e-9&&x0<=b.x+1e-9){
+      var f2=leverRule(x0,a.x,b.x),g=a.g+f2*(b.g-a.g);
+      var slope=(b.g-a.g)/Math.max(1e-12,b.x-a.x);
+      var single=(a.phase===b.phase);
+      var phases=single?[{phase:a.phase,x:x0,fraction:1,g:gibbs(a.phase,x0,T,p)}]
+        :[{phase:a.phase,x:a.x,fraction:1-f2},{phase:b.phase,x:b.x,fraction:f2}];
+      return{T:T,x0:x0,phases:phases,g:single?gibbs(a.phase,x0,T,p):g,
+        muA:a.g-slope*a.x,muB:a.g+slope*(1-a.x),hull:hull,singlePhase:single};}}
+  var last=hull[hull.length-1];
+  return{T:T,x0:x0,phases:[{phase:last.phase,x:x0,fraction:1}],g:last.g,
+    muA:last.g,muB:last.g,hull:hull,singlePhase:true};}
+function phaseLabelAt(T,x,p){var eq=equilibrium(T,x,p);
+  return eq.phases.map(function(q){return PHASE_LABEL[q.phase];}).join("+");}
+function phaseDiagram(p,tMin,tMax,nT,nX){ // grid of labels via one hull per T row
+  var rows=[],i,j;
+  for(i=0;i<nT;i++){var T=tMin+(tMax-tMin)*i/(nT-1),hull=hullAtT(T,p,0.004),row=[];
+    for(j=0;j<nX;j++){var x=j/(nX-1),lab="?";
+      for(var k=0;k<hull.length-1;k++){var a=hull[k],b=hull[k+1];
+        if(x>=a.x-1e-9&&x<=b.x+1e-9){lab=a.phase===b.phase?a.phase:a.phase+"+"+b.phase;break;}}
+      row.push(lab);}
+    rows.push({T:T,cells:row});}
+  return rows;}
+
+/* ---------- UI ---------- */
+var COLORS={alpha:"#38bdf8",beta:"#fb7185",liquid:"#f59e0b"};
+function $(id){return document.getElementById(id);}
+function params(){return{lLiq:parseFloat($("lLiq").value),lSol:parseFloat($("lSol").value),
+  l1:0,tmA:1000,tmB:1200,dsFus:10,penalty:5000};}
+function ctxOf(id){var cv=$(id);if(!cv)return null;try{return cv.getContext?cv.getContext("2d"):null;}catch(e){return null;}}
+function drawG(T,x0,p,eq){
+  var cv=$("cvG"),ctx=ctxOf("cvG");if(!ctx)return;
+  var W=cv.width,H=cv.height,padL=64,padR=16,padT=18,padB=42;
+  var gmin=1e18,gmax=-1e18,curves={},ph,i;
+  PHASES.forEach(function(name){curves[name]=[];
+    for(i=0;i<=200;i++){var x=i/200,g=gibbs(name,x,T,p);curves[name].push([x,g]);
+      if(g<gmin)gmin=g;if(g>gmax)gmax=g;}});
+  var span=gmax-gmin||1;gmin-=span*0.08;gmax+=span*0.12;
+  function X(x){return padL+x*(W-padL-padR);}
+  function Y(g){return padT+(gmax-g)/(gmax-gmin)*(H-padT-padB);}
+  ctx.clearRect(0,0,W,H);ctx.strokeStyle="#2a3648";ctx.fillStyle="#94a3b8";ctx.font="12px sans-serif";ctx.lineWidth=1;
+  for(i=0;i<=4;i++){var gx=i/4;ctx.beginPath();ctx.moveTo(X(gx),padT);ctx.lineTo(X(gx),H-padB);ctx.stroke();
+    ctx.fillText(gx.toFixed(2),X(gx)-12,H-padB+18);}
+  for(i=0;i<=4;i++){var gv=gmin+(gmax-gmin)*i/4;ctx.beginPath();ctx.moveTo(padL,Y(gv));ctx.lineTo(W-padR,Y(gv));ctx.stroke();
+    ctx.fillText(Math.round(gv/100)/10+"k",8,Y(gv)+4);}
+  ctx.fillText("x_B →",W-58,H-8);ctx.fillText("G (kJ/mol)",8,14);
+  // common tangent (hull segment through x0)
+  ctx.strokeStyle="#e8edf5";ctx.setLineDash([6,4]);ctx.lineWidth=1.6;ctx.beginPath();
+  ctx.moveTo(X(0),Y(eq.muA));ctx.lineTo(X(1),Y(eq.muB));ctx.stroke();ctx.setLineDash([]);
+  PHASES.forEach(function(name){ctx.strokeStyle=COLORS[name];ctx.lineWidth=2.4;ctx.beginPath();
+    curves[name].forEach(function(pt,j){if(j===0)ctx.moveTo(X(pt[0]),Y(pt[1]));else ctx.lineTo(X(pt[0]),Y(pt[1]));});
+    ctx.stroke();ctx.fillStyle=COLORS[name];ctx.font="bold 15px sans-serif";
+    var mid=curves[name][name==="alpha"?28:name==="beta"?172:100];
+    ctx.fillText(PHASE_LABEL[name],X(mid[0])-4,Y(mid[1])-10);});
+  ctx.strokeStyle="rgba(232,237,245,.55)";ctx.lineWidth=1;ctx.beginPath();
+  ctx.moveTo(X(x0),padT);ctx.lineTo(X(x0),H-padB);ctx.stroke();
+  eq.phases.forEach(function(q){ctx.fillStyle="#fff";ctx.beginPath();
+    ctx.arc(X(q.x),Y(gibbs(q.phase,q.x,T,p)),5,0,7);ctx.fill();
+    ctx.strokeStyle=COLORS[q.phase];ctx.lineWidth=2.5;ctx.stroke();});
+  ctx.fillStyle="#e8edf5";ctx.font="13px sans-serif";
+  ctx.fillText("T = "+T+" K，x₀ = "+x0.toFixed(2)+"（白虛線＝公切線）",padL+6,padT+14);}
+function mixColor(lab){
+  var base={alpha:[56,189,248],beta:[251,113,133],liquid:[245,158,11]};
+  var parts=lab.split("+");if(parts.length===1){var c=base[parts[0]];return"rgb("+c[0]+","+c[1]+","+c[2]+")";}
+  var a=base[parts[0]],b=base[parts[1]];
+  return"rgb("+Math.round((a[0]+b[0])/2*0.75)+","+Math.round((a[1]+b[1])/2*0.75)+","+Math.round((a[2]+b[2])/2*0.75)+")";}
+var diagramCache={key:"",rows:null};
+function drawT(T,x0,p){
+  var cv=$("cvT"),ctx=ctxOf("cvT");if(!ctx)return;
+  var key=p.lLiq+"/"+p.lSol;
+  if(diagramCache.key!==key){diagramCache={key:key,rows:phaseDiagram(p,300,1500,72,96)};}
+  var rows=diagramCache.rows,W=cv.width,H=cv.height,padL=56,padR=16,padT=16,padB=40;
+  var pw=W-padL-padR,ph2=H-padT-padB,nT=rows.length,nX=rows[0].cells.length,i,j;
+  ctx.clearRect(0,0,W,H);
+  for(i=0;i<nT;i++)for(j=0;j<nX;j++){ctx.fillStyle=mixColor(rows[i].cells[j]);
+    var y=padT+ph2-(i+1)/nT*ph2;
+    ctx.fillRect(padL+j/nX*pw,y,pw/nX+1,ph2/nT+1);}
+  ctx.strokeStyle="#2a3648";ctx.strokeRect(padL,padT,pw,ph2);
+  ctx.fillStyle="#94a3b8";ctx.font="12px sans-serif";
+  for(i=0;i<=4;i++){var gx=i/4;ctx.fillText(gx.toFixed(2),padL+gx*pw-12,H-padB+18);
+    var Tv=300+1200*i/4;ctx.fillText(Tv+"K",6,padT+ph2-(Tv-300)/1200*ph2+4);}
+  ctx.fillText("x_B →",W-58,H-8);
+  ctx.fillStyle="#0b0f16";ctx.font="bold 14px sans-serif";
+  ctx.fillText("L",padL+pw*0.48,padT+26);ctx.fillText("α",padL+14,H-padB-14);ctx.fillText("β",padL+pw-28,H-padB-14);
+  var mx=padL+x0*pw,my=padT+ph2-(T-300)/1200*ph2;
+  ctx.fillStyle="#fff";ctx.beginPath();ctx.arc(mx,my,6,0,7);ctx.fill();
+  ctx.strokeStyle="#0b0f16";ctx.lineWidth=2;ctx.stroke();}
+function update(){
+  var T=parseFloat($("temp").value),x0=parseFloat($("x0").value),p=params();
+  $("tempV").textContent=T+" K";$("x0V").textContent=x0.toFixed(2);
+  $("lLiqV").textContent=p.lLiq;$("lSolV").textContent=p.lSol;
+  var eq=equilibrium(T,x0,p);
+  drawG(T,x0,p,eq);drawT(T,x0,p);
+  $("sPhases").textContent=eq.phases.map(function(q){return PHASE_LABEL[q.phase];}).join(" + ");
+  $("sG").textContent=Math.round(eq.g);
+  var q1=eq.phases[0],q2=eq.phases[1];
+  $("sP1").textContent=PHASE_LABEL[q1.phase]+" x="+q1.x.toFixed(3)+"，"+(100*q1.fraction).toFixed(1)+"%";
+  $("sP2").textContent=q2?(PHASE_LABEL[q2.phase]+" x="+q2.x.toFixed(3)+"，"+(100*q2.fraction).toFixed(1)+"%"):"—（單相）";
+  $("sMuA").textContent=Math.round(eq.muA);$("sMuB").textContent=Math.round(eq.muB);
+  $("phasebar").innerHTML=eq.phases.map(function(q){
+    return'<div style="width:'+(100*q.fraction)+'%;background:'+COLORS[q.phase]+'">'+
+      PHASE_LABEL[q.phase]+" "+(100*q.fraction).toFixed(0)+"%</div>";}).join("");}
+function init(){
+  ["temp","x0","lLiq","lSol"].forEach(function(id){$(id).addEventListener("input",update);});
+  document.querySelectorAll(".jump").forEach(function(b){b.addEventListener("click",function(){
+    $("temp").value=b.getAttribute("data-t");$("x0").value=b.getAttribute("data-x");update();});});
+  update();}
+if(typeof document!=="undefined"&&document.getElementById("cvG"))init();
+window.__app={R:R,PHASES:PHASES,DEFAULT_PARAMS:DEFAULT_PARAMS,endmembers:endmembers,idealMixing:idealMixing,
+  gibbs:gibbs,gibbsDeriv:gibbsDeriv,chemicalPotentials:chemicalPotentials,leverRule:leverRule,
+  lowerHull:lowerHull,hullAtT:hullAtT,equilibrium:equilibrium,phaseLabelAt:phaseLabelAt,phaseDiagram:phaseDiagram};
+</script>
+</body>
+</html>
